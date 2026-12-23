@@ -1,0 +1,11 @@
+.dart_tool/
+build/
+.idea/
+*.iml
+.flutter-plugins*
+/android/
+# Never upload signing keys or passwords
+*.jks
+*.keystore
+key.properties
+.env
