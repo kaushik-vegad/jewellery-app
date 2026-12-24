@@ -29,9 +29,14 @@ jobs:
         run: |
           flutter config --no-analytics
           flutter create --platforms=android --org in.myjewellery --project-name my_jewellery .
-          sed -i 's/android:label="[^"]*"/android:label="My Jewellery"/' android/app/src/main/AndroidManifest.xml
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i 's/android:label="[^"]*"/android:label="My Jewellery" android:allowBackup="false"/' $M
+          sed -i '0,/<application/s//<uses-permission android:name="android.permission.INTERNET"\/>\n    <application/' $M
+          grep -q 'permission.INTERNET' $M
+          cp -r android_icons/* android/app/src/main/res/
 
       - name: Test stock and money calculations
+        id: tests
         continue-on-error: true
         run: flutter test
 
@@ -49,11 +54,25 @@ jobs:
             echo "No saved key. Uninstall the old app before installing this one."
           fi
 
+      # Without the two Supabase secrets this builds the trial version.
       - name: Build APK
-        run: flutter build apk --release --build-number=${{ github.run_number }}
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+        run: |
+          flutter build apk --release --build-number=${{ github.run_number }} \
+            --dart-define=SUPABASE_URL="$SUPABASE_URL" \
+            --dart-define=SUPABASE_KEY="$SUPABASE_KEY"
 
       - uses: actions/upload-artifact@v7
         with:
           name: my-jewellery-apk
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
+
+      # The APK above is still there to look at, but the run turns red.
+      - name: Stop if a test failed
+        if: steps.tests.outcome == 'failure'
+        run: |
+          echo "A test failed. Open 'Test stock and money calculations' above."
+          exit 1

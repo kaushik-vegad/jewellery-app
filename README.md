@@ -1,58 +1,40 @@
-# My Jewellery: trial version
+# My Jewellery
 
-Try the screens with sample data. **Nothing is saved after the app closes**, so keep using the notebook for real orders.
+Flutter app for orders, stock, purchases, payments and profit.
 
-## 1. Put the code on your server
+| Build | What it does |
+|---|---|
+| Without the two Supabase secrets | Trial version with sample data, saved only on that phone |
+| With the two secrets | Real shop: sign in, and all phones share the same records |
 
-Create an empty **private** repository named `jewellery-app` on GitHub. Copy the ZIP from your computer to the server (use your own server address):
+## Upload this version
 
-```bash
-scp jewellery-app.zip ubuntu@YOUR_SERVER_IP:~/
-```
-
-If you log in with a key file, add `-i your-key-file` after `scp`. Then, on the server:
-
-```bash
-sudo apt install -y unzip
-cd ~ && unzip jewellery-app.zip && cd jewellery-app
-```
-
-## 2. Let the server upload to this one repository
+Copy the ZIP to the server, then on the server:
 
 ```bash
-mkdir -p ~/.ssh && chmod 700 ~/.ssh
-ssh-keygen -t ed25519 -f ~/.ssh/jewellery_app -N ""
-cat ~/.ssh/jewellery_app.pub
+cd ~/projects && unzip -o ~/jewellery-app.zip && cd jewellery-app
+git add -A && git commit -m "Connected app 0.2" && git push
 ```
 
-On GitHub, open the repository, then **Settings > Deploy keys > Add deploy key**. Paste the line that was printed, tick **Allow write access** and save. Never share the other file, `jewellery_app` (without `.pub`).
+GitHub builds the APK in about 5 minutes: **Actions > Build APK > my-jewellery-apk**.
 
-## 3. Upload
+## Connect the online database (once)
 
-Replace `YOUR_GITHUB_NAME` and the name and email:
+1. On supabase.com create a free project. Pick a region close to you and save the database password somewhere safe.
+2. **SQL Editor > New query**: paste all of `supabase/setup.sql` and press **Run**.
+3. **Authentication > Users > Add user**: add each person with an email and password, and tick **Auto Confirm User**.
+4. Turn off new sign-ups in the Authentication sign-in settings. Nobody else can see the shop even if it is on, but it is tidier.
+5. **SQL Editor**: paste `supabase/people.sql`, change the emails and names, and press **Run**.
+6. On GitHub, **Settings > Secrets and variables > Actions > New repository secret**, add:
+   - `SUPABASE_URL`: the project URL, like `https://abcd.supabase.co`
+   - `SUPABASE_KEY`: the **publishable** key, from **Settings > API Keys** in Supabase
+7. On GitHub, **Actions > Build APK > Run workflow**. Install the new APK and sign in.
 
-```bash
-git init -b main
-git config user.name "Your Name"
-git config user.email "you@example.com"
-git config core.sshCommand "ssh -i ~/.ssh/jewellery_app -o IdentitiesOnly=yes"
-git add .
-git commit -m "Trial version"
-git remote add origin git@github.com:YOUR_GITHUB_NAME/jewellery-app.git
-git push -u origin main
-```
+Never put the **secret** key in GitHub or in the app. Only the backup below uses it.
 
-## 4. Get the APK
+## Signing key (once, before real use)
 
-1. On GitHub, open **Actions > Build APK** and wait for the green tick.
-2. Open that run and download **my-jewellery-apk** under Artifacts.
-3. Unzip it, send `app-release.apk` to both phones and install it.
-
-If the run has a red cross, open the failed step and copy the last 30 lines of its log.
-
-## 5. Signing key (optional for the trial, needed before real use)
-
-With this key, new versions install over the old one. Do it once, on the server:
+With this key, new versions install over the old one:
 
 ```bash
 sudo apt install -y openjdk-17-jre-headless
@@ -62,13 +44,30 @@ cd ~ && keytool -genkeypair -keystore jewellery.keystore -storetype PKCS12 \
 base64 -w0 jewellery.keystore
 ```
 
-The build expects exactly this alias and password, so do not change them. The file itself is the secret.
+Keep the alias and password as they are; the file itself is the secret. Add the long text on GitHub as the secret `KEYSTORE_BASE64`, and keep a copy of `jewellery.keystore` somewhere safe. Uninstall the old app one last time after this.
 
-On GitHub, open **Settings > Secrets and variables > Actions > New repository secret**. Name it `KEYSTORE_BASE64` and paste the long text. Copy `jewellery.keystore` to a safe place too, and never send it to anyone.
+## Daily backup (before real use)
 
-Uninstall the trial app one last time after adding the key.
+The free Supabase plan has no automatic backups. On the server, create a private settings file with `nano ~/.jewellery-backup`:
 
-## Change the shop name
+```
+SUPABASE_URL=https://abcd.supabase.co
+SUPABASE_SECRET_KEY=paste the secret key here
+```
 
-- Inside the app: `shopName` near the top of `lib/data.dart`
-- Under the phone icon: `My Jewellery` in `.github/workflows/build-apk.yml`
+Then:
+
+```bash
+chmod 600 ~/.jewellery-backup
+python3 ~/projects/jewellery-app/server/backup.py
+(crontab -l 2>/dev/null; echo "30 2 * * * python3 $HOME/projects/jewellery-app/server/backup.py >> $HOME/jewellery-backup.log 2>&1") | crontab -
+```
+
+## Where things are
+
+- `lib/data.dart`: records and all calculations. `shopName` is near the top.
+- `lib/sync.dart`: online saving and the copy on the phone
+- `lib/home.dart`, `orders.dart`, `stock.dart`, `more.dart`: screens
+- `lib/widgets.dart`: colours and shared parts
+- `supabase/`: database setup and who may sign in
+- `test/`: checks that run on every build
