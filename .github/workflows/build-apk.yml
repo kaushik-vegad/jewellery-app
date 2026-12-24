@@ -28,7 +28,7 @@ jobs:
       - name: Create the Android project
         run: |
           flutter config --no-analytics
-          flutter create --platforms=android --org in.myjewellery --project-name my_jewellery .
+          flutter create --platforms=android --org com.myjewellery --project-name my_jewellery .
           M=android/app/src/main/AndroidManifest.xml
           sed -i 's/android:label="[^"]*"/android:label="My Jewellery" android:allowBackup="false"/' $M
           sed -i '0,/<application/s//<uses-permission android:name="android.permission.INTERNET"\/>\n    <application/' $M
